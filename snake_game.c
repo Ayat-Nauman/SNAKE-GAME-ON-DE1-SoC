@@ -135,7 +135,7 @@ void filled_square(int x, int y, int length, int width, short color){
     for(i = 0; i < length; i++)
     {
         for(j = 0; j < width; j++){
-            plot_pixel(x+j, y+i, color);
+            plot_pixel(x+i, y+j, color); // i and j values were swapped, that's why its length was increasing along the y axis
         }
     }
 }
@@ -146,7 +146,7 @@ void snake(int snake_x, int snake_y, int snake_body_length, short color) {
     filled_square(snake_x, snake_y, SNAKE_HEAD_LENGTH, SNAKE_WIDTH, RED);
     // Snake Body
     // fix - I changed it to zero because when it was a non-zero number, the shape of snake was changed 
-    filled_square(snake_x + 0, snake_y, snake_body_length, SNAKE_WIDTH, color);
+    filled_square(snake_x + 2, snake_y, snake_body_length, SNAKE_WIDTH, color); // changed back to 2
 }
 
 // DRAW FOOD
