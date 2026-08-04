@@ -143,9 +143,10 @@ void filled_square(int x, int y, int length, int width, short color){
 // SNAKE
 void snake(int snake_x, int snake_y, int snake_body_length, short color) {
     // snake head
-    filled_square(snake_x, snake_y, SNAKE_HEAD_LENGTH, SNAKE_WIDTH, color);
+    filled_square(snake_x, snake_y, SNAKE_HEAD_LENGTH, SNAKE_WIDTH, RED);
     // Snake Body
-    filled_square(snake_x + 2, snake_y, snake_body_length, SNAKE_WIDTH, color);
+    // fix - I changed it to zero because when it was a non-zero number, the shape of snake was changed 
+    filled_square(snake_x + 0, snake_y, snake_body_length, SNAKE_WIDTH, color);
 }
 
 // DRAW FOOD
