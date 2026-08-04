@@ -1,7 +1,6 @@
-// correction: Use Plot pixel instead of filled_Square for food generation
-// add quit game function using character buffer
-// Add score calculation
-// remove y+5 in snake body
+// DE1-SoC Snake Game
+// Updated Game - but the snake shape is somehow changed
+// need to fix it
 
 #include <termios.h>
 #include <stdio.h>
@@ -43,14 +42,9 @@ char current_direction = 'a';
 static int snake_body_length = 4;
 
 // SNAKE FOOD
-unsigned int food_x = 0;
-unsigned int food_y = 0;
-#define FOOD_SIZE_LENGTH 3
-#define FOOD_SIZE_WIDTH 3
-
-// DISTANCE OF FOOD AND SNAKE
-#define SAFE_DISTANCE_X (snake_x + snake_body_length) // Minimum pixels away from the snake 
-#define SAFE_DISTANCE_Y (snake_y + snake_body_length)
+int food_x = 0;
+int food_y = 0;
+#define FOOD_SIZE 3 // 3x3 pixel food square for reliable visibility & hit detection
 
 volatile short *pixel_buffer = NULL;
 volatile char *pixel_character = NULL; 
@@ -58,7 +52,6 @@ volatile char *pixel_character = NULL;
 // PLOT ONE PIXEL                                          
 void plot_pixel(int x, int y, short color)
 {
-    // FIX: Hardware safety guard to prevent Segmentation Faults at the edges 
     if (x >= 0 && x < 320 && y >= 0 && y < 240) { 
         volatile short *pixel;
         pixel = (volatile short *)((char *)pixel_buffer +
@@ -84,8 +77,8 @@ void plot_character(int x, int y, char ascii_char)
 void plot_string(int x, int y, const char *str) { 
     while (*str != '\0') { 
         plot_character(x, y, *str); 
-        x++;   // Move to the next horizontal slot for the next letter 
-        str++; // Move to the next character in your text string 
+        x++;   
+        str++; 
     } 
 } 
 
@@ -105,10 +98,10 @@ void clear_screen(short color)
 // ENABLE RAW MODE (TERMIOS)
 void enableRawMode(){ 
     struct termios newt; 
-    tcgetattr(STDIN_FILENO, &oldt); // Save original settings 
+    tcgetattr(STDIN_FILENO, &oldt); 
     newt = oldt; 
-    newt.c_lflag &= ~(ICANON | ECHO); // Disable buffering and echo 
-    tcsetattr(STDIN_FILENO, TCSANOW, &newt); // Apply 
+    newt.c_lflag &= ~(ICANON | ECHO); 
+    tcsetattr(STDIN_FILENO, TCSANOW, &newt); 
 } 
 
 // DISABLE RAW MODE (TERMIOS)
@@ -136,14 +129,6 @@ void draw_vertical_line(int x, int y, int length, short color)
     }
 }
 
-// SQUARE USING HORIZONTAL AND VERTICAL LINES
-void square(int x, int y, int length, short color){
-    draw_horizontal_line(x, y, length, color);
-    draw_vertical_line(x, y, length, color);
-    draw_horizontal_line(x, y+length, length, color);
-    draw_vertical_line(x+length, y, length, color);
-}
-
 // FILLED SQUARE
 void filled_square(int x, int y, int length, int width, short color){
     int i, j;
@@ -160,7 +145,38 @@ void snake(int snake_x, int snake_y, int snake_body_length, short color) {
     // snake head
     filled_square(snake_x, snake_y, SNAKE_HEAD_LENGTH, SNAKE_WIDTH, color);
     // Snake Body
-    filled_square(snake_x+5, snake_y, snake_body_length, SNAKE_WIDTH, color);
+    filled_square(snake_x + 2, snake_y, snake_body_length, SNAKE_WIDTH, color);
+}
+
+// DRAW FOOD
+void draw_food(short color) {
+    filled_square(food_x, food_y, FOOD_SIZE, FOOD_SIZE, color);
+}
+
+// FOOD GENERATION
+void food_generation() {
+    int x_min = 20, x_max = 280;
+    int y_min = 20, y_max = 200;
+
+    // Erase old food before generating new
+    if (food_x != 0 && food_y != 0) {
+        draw_food(BLACK);
+    }
+
+    food_x = (rand() % (x_max - x_min + 1)) + x_min;
+    food_y = (rand() % (y_max - y_min + 1)) + y_min;
+
+    draw_food(GREEN);
+}
+
+// SNAKE GROWTH & EATING
+void snake_growth() {
+    // Area bounding-box hit check (3x3 pixel threshold)
+    if (abs(snake_x - food_x) < 4 && abs(snake_y - food_y) < 4) {
+        score += 1;
+        snake_body_length += 4;
+        food_generation(); // Generate next food location
+    }
 }
 
 // UPDATE GAME STATE
@@ -173,10 +189,8 @@ void update_game_state() {
     fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK); 
     int bytesRead = read(STDIN_FILENO, &ch, 1); 
     fcntl(STDIN_FILENO, F_SETFL, flags); 
-
     disableRawMode();
 
-    // Keep moving in the last active direction if no new key is pressed 
     if (bytesRead > 0) { 
         if (ch == 'w' || ch == 's' || ch == 'a' || ch == 'd') { 
             current_direction = ch; 
@@ -190,18 +204,16 @@ void update_game_state() {
         case 'd': snake_x += 1; break; // RIGHT 
     } 
 
-    // Draw the snake at its new position 
+    // Re-draw snake and ensure food stays visible
     snake(snake_x, snake_y, snake_body_length, WHITE); 
+    draw_food(GREEN);
 } 
 
 // COLLISION DETECTION
 void collision_detection(){
-    if (snake_x <= 10 || snake_x >= 310 || snake_y <= 10 || snake_y >= 230 ) {
+    if (snake_x <= 10 || snake_x >= 305 || snake_y <= 10 || snake_y >= 225) {
         clear_screen(BLACK);
-        // Display QUIT GAME on the character buffer grid (Column 35, Row 28)
-        plot_string(35, 28, "QUIT GAME"); 
-        
-        // Clean up terminal settings before exiting 
+        plot_string(35, 28, "GAME OVER"); 
         disableRawMode(); 
         exit(0); 
     }
@@ -214,75 +226,30 @@ void display_score(int x, int y){
     plot_string(x, y, score_text);
 } 
 
-// FOOD GENERATION
-void food_generation() {
-    unsigned int x_min_val = 15; 
-    unsigned int x_max_val = 290; 
-    unsigned int y_min_val = 15; 
-    unsigned int y_max_val = 210; 
-    int is_valid = 0; 
-    
-    while(!is_valid) {
-        // Formula: rand() % (max - min + 1) + min 
-        unsigned rand_x = rand() % (x_max_val - x_min_val + 1) + x_min_val; 
-        unsigned rand_y = rand() % (y_max_val - y_min_val + 1) + y_min_val;
-        if(rand_x > SAFE_DISTANCE_X && rand_y > SAFE_DISTANCE_Y ) {
-            food_x = rand_x;
-            food_y = rand_y;
-            is_valid = 1;
-        }
-    }
-    plot_pixel(food_x, food_y, GREEN);
-}
-
-// SNAKE GROWTH
-void snake_growth() {
-    if (snake_x == food_x && snake_y == food_y){
-        food_generation();
-        snake_body_length += 5;
-        score += 1;
-    }
-}
-
 int main()
 {
     int fd;
     void *virtual_base;
-    void *virtual_char_base; // Variable declared here
+    void *virtual_char_base;
 
     srand(time(0)); 
 
     fd = open("/dev/mem", O_RDWR | O_SYNC);
-
-    if (fd < 0)
-    {
+    if (fd < 0) {
         perror("open");
         return 1;
     }
 
     // Map Pixel Buffer
-    virtual_base = mmap(NULL,
-                        PIXEL_BUF_SPAN,
-                        PROT_READ | PROT_WRITE,
-                        MAP_SHARED,
-                        fd,
-                        PIXEL_BUF_BASE);
-    
-    if (virtual_base == MAP_FAILED)
-    {
+    virtual_base = mmap(NULL, PIXEL_BUF_SPAN, PROT_READ | PROT_WRITE, MAP_SHARED, fd, PIXEL_BUF_BASE);
+    if (virtual_base == MAP_FAILED) {
         perror("mmap pixel buffer");
         close(fd);
         return 1;
     }
 
-    // Map Character Buffer (FIXED: removed redundant type keyword 'void')
-    virtual_char_base = mmap(NULL, 
-                             CH_BUF_SPAN, 
-                             PROT_READ | PROT_WRITE, 
-                             MAP_SHARED, 
-                             fd,
-                             CH_BUF_BASE);
- 
+    // Map Character Buffer
+    virtual_char_base = mmap(NULL, CH_BUF_SPAN, PROT_READ | PROT_WRITE, MAP_SHARED, fd, CH_BUF_BASE);
     if (virtual_char_base == MAP_FAILED) { 
         perror("mmap character buffer");
         munmap(virtual_base, PIXEL_BUF_SPAN);
@@ -298,20 +265,19 @@ int main()
    
     // BOUNDARY WALL
     draw_horizontal_line(10, 10, 300, RED); 
-    draw_vertical_line (10, 10, 220, RED); 
+    draw_vertical_line(10, 10, 220, RED); 
     draw_horizontal_line(10, 230, 300, RED); 
-    draw_vertical_line (310, 10, 220, RED); 
+    draw_vertical_line(310, 10, 220, RED); 
 
     // Initial food generation
-   // food_generation(); 
+    food_generation(); 
     
     while(1){
-		food_generation(); 
-        update_game_state(); // Moves the coordinates continuously 
-        display_score(2, 2); // Display score on character grid at (2, 2)
+        update_game_state(); 
+        display_score(2, 2); 
+        snake_growth();       // Checks for collision with food and spawns next food
         collision_detection();
-        snake_growth();
-        usleep(50000); 
+        usleep(40000); 
     }
     
     disableRawMode(); 
